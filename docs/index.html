@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bengaluru RERA Projects – Live Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f6f4; --surface: #ffffff; --border: #e4e4e0;
+    --text: #191919; --text-2: #666666; --text-3: #8a8a8a;
+    --accent: #257de0; --accent-soft: #e6f0fc; --series-1: #257de0;
+    --grid: #ececec; --new: #008a17; --new-soft: #e3f4e6;
+    --warn: #b45309;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #121212; --surface: #191919; --border: #2c2c2c;
+      --text: #efefef; --text-2: #9c9c9c; --text-3: #7a7a7a;
+      --accent: #338ced; --accent-soft: #18283c; --series-1: #338ced;
+      --grid: #2a2a2a; --new: #0aac23; --new-soft: #12301a;
+      --warn: #f59e0b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 20px 24px 8px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 650; }
+  .sub { color: var(--text-2); font-size: 13px; }
+  main { padding: 0 24px 32px; max-width: 1400px; margin: 0 auto; }
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px; position: sticky; top: 0; z-index: 5; }
+  .filters label { display: flex; flex-direction: column; font-size: 12px; color: var(--text-2); gap: 3px; }
+  select, input, button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
+  input[type=search] { min-width: 220px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:hover { filter: brightness(0.97); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 14px 0; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .kpi .v { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .kpi .l { font-size: 12px; color: var(--text-2); }
+  .kpi .v.new { color: var(--new); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(520px, 1fr)); gap: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; min-width: 0; }
+  .card h2 { font-size: 14px; margin: 0 0 2px; font-weight: 600; }
+  .card .hint { font-size: 12px; color: var(--text-3); margin-bottom: 8px; }
+  .chart-box { position: relative; height: 260px; }
+  .tabs { display: flex; gap: 4px; margin: 18px 0 0; align-items: end; flex-wrap: wrap; }
+  .tab { border-radius: 8px 8px 0 0; border-bottom: none; padding: 8px 14px; color: var(--text-2); }
+  .tab.active { color: var(--text); font-weight: 600; background: var(--surface); }
+  .tabs .spacer { flex: 1; }
+  .table-card { border-top-left-radius: 0; padding: 0; overflow: hidden; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+  th { font-weight: 600; color: var(--text-2); font-size: 12px; cursor: pointer; white-space: nowrap; user-select: none; position: sticky; top: 0; background: var(--surface); }
+  th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  th .arrow { color: var(--accent); }
+  td .muted { color: var(--text-3); font-size: 12px; }
+  tr:hover td { background: var(--accent-soft); }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 10px; background: var(--new-soft); color: var(--new); font-weight: 600; margin-left: 4px; }
+  .badge.warn { background: transparent; color: var(--warn); border: 1px solid currentColor; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .linkbtn { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; text-align: left; }
+  .pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px; color: var(--text-2); font-size: 12px; }
+  #status { padding: 40px; text-align: center; color: var(--text-2); }
+  #status.err { color: #ec4647; }
+  footer { color: var(--text-3); font-size: 12px; margin-top: 18px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Bengaluru RERA Projects</h1>
+  <span class="sub" id="freshness">Loading live data…</span>
+</header>
+<main>
+  <div id="status">Fetching the latest Karnataka RERA dataset…</div>
+  <div id="app" hidden>
+    <div class="filters">
+      <label>District
+        <select id="f-district">
+          <option value="">Urban + Rural</option>
+          <option>Bengaluru Urban</option>
+          <option>Bengaluru Rural</option>
+        </select></label>
+      <label>Taluk <select id="f-taluk"></select></label>
+      <label>Project type <select id="f-type"></select></label>
+      <label>Status <select id="f-status"></select></label>
+      <label>Registered
+        <select id="f-range">
+          <option value="7">Last 7 days</option>
+          <option value="30">Last 30 days</option>
+          <option value="90">Last 3 months</option>
+          <option value="365" selected>Last 12 months</option>
+          <option value="730">Last 2 years</option>
+          <option value="all">All time (since 2017)</option>
+        </select></label>
+      <label>Search project / promoter
+        <input type="search" id="f-q" placeholder="e.g. Prestige, Devanahalli, 5601…"></label>
+      <button id="reset">Reset</button>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="v" id="k-projects">–</div><div class="l">Projects in view</div></div>
+      <div class="kpi"><div class="v" id="k-promoters">–</div><div class="l">Distinct builders / promoters</div></div>
+      <div class="kpi"><div class="v new" id="k-new">–</div><div class="l" id="k-new-l">New since your last visit</div></div>
+      <div class="kpi"><div class="v" id="k-units">–</div><div class="l">Units declared</div></div>
+      <div class="kpi"><div class="v" id="k-cost">–</div><div class="l">Total project cost</div></div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>New registrations per month</h2>
+        <div class="hint">Filtered projects, last 24 months regardless of the date filter</div>
+        <div class="chart-box"><canvas id="c-month"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Most active builders</h2>
+        <div class="hint">By number of projects in view · click a bar to see that builder's projects</div>
+        <div class="chart-box"><canvas id="c-promoter"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Projects by taluk</h2>
+        <div class="hint">Click a bar to filter</div>
+        <div class="chart-box"><canvas id="c-taluk"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Projects by type</h2>
+        <div class="hint">Click a bar to filter</div>
+        <div class="chart-box"><canvas id="c-type"></canvas></div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="projects">Projects</button>
+      <button class="tab" data-tab="builders">Builders (lead list)</button>
+      <span class="spacer"></span>
+      <button class="primary" id="export">Download CSV</button>
+    </div>
+    <div class="card table-card">
+      <div class="table-wrap"><table id="tbl"></table></div>
+      <div class="pager"><span id="pg-info"></span><button id="pg-prev">‹ Prev</button><button id="pg-next">Next ›</button></div>
+    </div>
+    <footer>
+      Data: Karnataka RERA, compiled by <a href="https://github.com/Vonter/karnataka-rera-projects" target="_blank" rel="noopener">Vonter/karnataka-rera-projects</a> (ODbL-1.0).
+      This page loads the dataset fresh from GitHub every time it opens, so a refresh shows the latest data.
+      Phone/email for promoters aren't in the dataset. Use the RERA certificate link or the builder's website to find them.
+    </footer>
+  </div>
+</main>
+
+<script type="module">
+import { parquetReadObjects } from "https://cdn.jsdelivr.net/npm/hyparquet@1.34.3/+esm";
+import { compressors } from "https://cdn.jsdelivr.net/npm/hyparquet-compressors@1.1.4/+esm";
+
+const DATA_URL = "https://raw.githubusercontent.com/Vonter/karnataka-rera-projects/main/data/rera-projects.parquet";
+const DISTRICTS = ["Bengaluru Urban", "Bengaluru Rural"];
+const COLS = ["project_id","reg_number","project_name","promoter_name","status","district","taluk","project_type",
+  "registration_date","proposed_completion_date","total_units","total_project_cost","project_address","project_pin_code",
+  "promoter_type","promoter_website","promoter_address","signatory_name","latitude","longitude","certificate_link"];
+const PAGE = 50;
+const DAY = 86400000;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const nf = new Intl.NumberFormat("en-IN");
+const crore = (v) => v == null || isNaN(v) ? "–" : "₹" + nf.format(Math.round(v / 1e7)) + " Cr";
+const crShort = (v) => v >= 1e12 ? "₹" + (v / 1e12).toFixed(1) + " L Cr" : "₹" + nf.format(Math.round(v / 1e7)) + " Cr";
+const toISO = (d) => d instanceof Date ? d.toISOString().slice(0, 10) : (d ? String(d).slice(0, 10) : "");
+const normStatus = (s) => {
+  s = String(s || "").toUpperCase();
+  if (s.startsWith("APPROVED")) return "Approved";
+  if (s.startsWith("WITHDRAWN")) return "Withdrawn";
+  if (s.startsWith("REVOKED")) return "Revoked";
+  if (s.startsWith("TRANSFER")) return "Transferred";
+  return s ? s[0] + s.slice(1).toLowerCase() : "Unknown";
+};
+const cleanSite = (s) => {
+  s = String(s || "").trim();
+  if (!s || s.length < 4 || !s.includes(".") || /^(na|nil|none|-|0)$/i.test(s)) return null;
+  return /^https?:\/\//i.test(s) ? s : "https://" + s;
+};
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+
+let ALL = [], VIEW = [], tab = "projects", page = 0;
+let sort = { projects: { key: "reg", dir: -1 }, builders: { key: "count", dir: -1 } };
+let lastVisitDate = null, charts = {};
+
+async function load() {
+  const res = await fetch(DATA_URL, { cache: "no-store" });
+  if (!res.ok) throw new Error("Download failed: HTTP " + res.status);
+  const file = await res.arrayBuffer();
+  const rows = await parquetReadObjects({ file, compressors, columns: COLS });
+  ALL = rows.filter(r => DISTRICTS.includes(r.district)).map(r => ({
+    id: String(r.project_id),
+    regNo: r.reg_number || "",
+    name: r.project_name || "",
+    promoter: (r.promoter_name || "").trim(),
+    status: normStatus(r.status),
+    district: r.district,
+    taluk: r.taluk || "Unknown",
+    type: r.project_type || "Unknown",
+    reg: toISO(r.registration_date),
+    completion: toISO(r.proposed_completion_date),
+    units: r.total_units == null ? null : Number(r.total_units),
+    cost: r.total_project_cost == null ? null : Number(r.total_project_cost),
+    address: r.project_address || "",
+    pin: r.project_pin_code || "",
+    promoterType: r.promoter_type || "",
+    site: cleanSite(r.promoter_website),
+    promoterAddress: r.promoter_address || "",
+    signatory: r.signatory_name || "",
+    lat: r.latitude, lng: r.longitude,
+    cert: r.certificate_link || "",
+  }));
+}
+
+function fillSelect(el, values, allLabel) {
+  const cur = el.value;
+  el.innerHTML = `<option value="">${allLabel}</option>` + values.map(v => `<option>${esc(v)}</option>`).join("");
+  if (values.includes(cur)) el.value = cur;
+}
+const countBy = (arr, fn) => { const m = new Map(); for (const x of arr) { const k = fn(x); m.set(k, (m.get(k) || 0) + 1); } return m; };
+const sortedKeys = (m) => [...m.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
+
+function setupFilters() {
+  fillSelect($("f-type"), sortedKeys(countBy(ALL, r => r.type)), "All types");
+  fillSelect($("f-status"), sortedKeys(countBy(ALL, r => r.status)), "All statuses");
+  refreshTaluks();
+  for (const id of ["f-district", "f-taluk", "f-type", "f-status", "f-range"])
+    $(id).addEventListener("change", () => { if (id === "f-district") refreshTaluks(); apply(); });
+  let t; $("f-q").addEventListener("input", () => { clearTimeout(t); t = setTimeout(apply, 200); });
+  $("reset").onclick = () => {
+    $("f-district").value = ""; refreshTaluks(); $("f-taluk").value = ""; $("f-type").value = "";
+    $("f-status").value = ""; $("f-range").value = "365"; $("f-q").value = ""; apply();
+  };
+}
+function refreshTaluks() {
+  const d = $("f-district").value;
+  fillSelect($("f-taluk"), sortedKeys(countBy(ALL.filter(r => !d || r.district === d), r => r.taluk)), "All taluks");
+}
+
+function filtered({ ignoreDate = false } = {}) {
+  const d = $("f-district").value, tk = $("f-taluk").value, ty = $("f-type").value, st = $("f-status").value;
+  const range = $("f-range").value, q = $("f-q").value.trim().toLowerCase();
+  const since = range === "all" ? "" : new Date(Date.now() - Number(range) * DAY).toISOString().slice(0, 10);
+  return ALL.filter(r =>
+    (!d || r.district === d) && (!tk || r.taluk === tk) && (!ty || r.type === ty) && (!st || r.status === st) &&
+    (ignoreDate || !since || r.reg >= since) &&
+    (!q || (r.name + " " + r.promoter + " " + r.regNo + " " + r.address + " " + r.pin + " " + r.taluk).toLowerCase().includes(q)));
+}
+
+function apply() {
+  VIEW = filtered();
+  page = 0;
+  renderKpis(); renderCharts(); renderTable();
+}
+
+function renderKpis() {
+  $("k-projects").textContent = nf.format(VIEW.length);
+  $("k-promoters").textContent = nf.format(new Set(VIEW.map(r => r.promoter.toLowerCase())).size);
+  if (lastVisitDate) {
+    $("k-new").textContent = nf.format(VIEW.filter(r => r.reg > lastVisitDate).length);
+    $("k-new-l").textContent = `Registered after your last visit (${lastVisitDate})`;
+  } else {
+    const wk = new Date(Date.now() - 7 * DAY).toISOString().slice(0, 10);
+    $("k-new").textContent = nf.format(VIEW.filter(r => r.reg >= wk).length);
+    $("k-new-l").textContent = "Registered in the last 7 days";
+  }
+  const units = VIEW.reduce((s, r) => s + (r.units || 0), 0);
+  const withUnits = VIEW.filter(r => r.units != null).length;
+  $("k-units").textContent = nf.format(units);
+  $("k-units").title = `${withUnits} of ${VIEW.length} projects declare a unit count`;
+  $("k-cost").textContent = crShort(VIEW.reduce((s, r) => s + (r.cost || 0), 0));
+}
+
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function barChart(id, labels, data, { horizontal = false, onClick, tooltipTitle } = {}) {
+  const color = css("--series-1"), grid = css("--grid"), text = css("--text-2"), surface = css("--surface");
+  const cfg = {
+    type: "bar",
+    data: { labels, datasets: [{ data, backgroundColor: color, hoverBackgroundColor: css("--accent"),
+      borderRadius: 4, borderSkipped: "start", borderColor: surface, borderWidth: 0,
+      maxBarThickness: horizontal ? 18 : 22, categoryPercentage: 0.85, barPercentage: 0.9 }] },
+    options: {
+      indexAxis: horizontal ? "y" : "x", responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
+      plugins: { legend: { display: false },
+        tooltip: { displayColors: false, callbacks: { title: tooltipTitle || ((i) => i[0].label), label: (c) => nf.format(c.raw) + " projects" } } },
+      scales: {
+        x: { grid: { display: horizontal, color: grid }, border: { display: false }, ticks: { color: text, autoSkip: true, maxRotation: 0, font: { size: 11 } } },
+        y: { grid: { display: !horizontal, color: grid }, border: { display: false }, ticks: { color: text, font: { size: 11 },
+          callback: horizontal ? function (v) { const l = this.getLabelForValue(v); return l.length > 26 ? l.slice(0, 25) + "…" : l; } : undefined } },
+      },
+      onClick: onClick ? (e, els) => { if (els.length) onClick(labels[els[0].index]); } : undefined,
+      onHover: (e, els) => { e.native.target.style.cursor = els.length && onClick ? "pointer" : "default"; },
+    },
+  };
+  if (charts[id]) { charts[id].data = cfg.data; charts[id].options = cfg.options; charts[id].update(); }
+  else charts[id] = new Chart($(id), cfg);
+}
+
+function renderCharts() {
+  // Monthly: last 24 months, ignoring the date filter
+  const base = filtered({ ignoreDate: true });
+  const months = [];
+  const now = new Date();
+  for (let i = 23; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0")); }
+  const mc = countBy(base, r => r.reg.slice(0, 7));
+  const fmtM = (m) => new Date(m + "-01T00:00:00").toLocaleDateString("en-IN", { month: "short", year: "2-digit" });
+  barChart("c-month", months.map(fmtM), months.map(m => mc.get(m) || 0));
+
+  const top = (m, n) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n);
+  const pc = top(countBy(VIEW, r => r.promoter), 10);
+  barChart("c-promoter", pc.map(e => e[0]), pc.map(e => e[1]), { horizontal: true,
+    onClick: (p) => { $("f-q").value = p; apply(); switchTab("projects"); document.querySelector(".tabs").scrollIntoView({ behavior: "smooth" }); } });
+  const tc = top(countBy(VIEW, r => r.taluk), 12);
+  barChart("c-taluk", tc.map(e => e[0]), tc.map(e => e[1]), { horizontal: true,
+    onClick: (t) => { $("f-taluk").value = t; apply(); } });
+  const yc = top(countBy(VIEW, r => r.type), 8);
+  barChart("c-type", yc.map(e => e[0]), yc.map(e => e[1]), { horizontal: true,
+    onClick: (t) => { $("f-type").value = t; apply(); } });
+}
+
+// ---- Tables ----
+const PROJECT_COLS = [
+  { key: "reg", label: "Registered" },
+  { key: "name", label: "Project" },
+  { key: "promoter", label: "Promoter" },
+  { key: "taluk", label: "Location" },
+  { key: "type", label: "Type" },
+  { key: "units", label: "Units", num: true },
+  { key: "cost", label: "Project cost", num: true },
+  { key: "completion", label: "Completion" },
+  { key: "links", label: "Links", nosort: true },
+];
+const BUILDER_COLS = [
+  { key: "promoter", label: "Builder / promoter" },
+  { key: "count", label: "Projects", num: true },
+  { key: "active", label: "Approved", num: true },
+  { key: "latest", label: "Latest registration" },
+  { key: "units", label: "Units", num: true },
+  { key: "cost", label: "Total cost", num: true },
+  { key: "taluks", label: "Taluks" },
+  { key: "contact", label: "Contact leads", nosort: true },
+];
+
+function builders() {
+  const m = new Map();
+  for (const r of VIEW) {
+    const k = r.promoter.toLowerCase();
+    let b = m.get(k);
+    if (!b) m.set(k, b = { promoter: r.promoter, count: 0, active: 0, latest: "", units: 0, cost: 0, talukSet: new Set(),
+      site: null, signatory: "", address: "", type: r.promoterType, latestCert: "" });
+    b.count++; if (r.status === "Approved") b.active++;
+    if (r.reg > b.latest) { b.latest = r.reg; b.latestCert = r.cert; b.signatory = r.signatory || b.signatory; b.address = r.promoterAddress || b.address; }
+    b.units += r.units || 0; b.cost += r.cost || 0; b.talukSet.add(r.taluk);
+    if (!b.site && r.site) b.site = r.site;
+  }
+  return [...m.values()].map(b => ({ ...b, taluks: [...b.talukSet].join(", ") }));
+}
+
+function sorted(rows, cols) {
+  const { key, dir } = sort[tab];
+  return rows.slice().sort((a, b) => {
+    let x = a[key], y = b[key];
+    if (x == null || x === "") return 1; if (y == null || y === "") return -1;
+    return (typeof x === "number" ? x - y : String(x).localeCompare(String(y))) * dir;
+  });
+}
+
+function projectRow(r) {
+  const isNew = lastVisitDate && r.reg > lastVisitDate;
+  const links = [];
+  if (r.cert) links.push(`<a href="${esc(r.cert)}" target="_blank" rel="noopener">Certificate</a>`);
+  if (r.lat && r.lng) links.push(`<a href="https://www.google.com/maps?q=${r.lat},${r.lng}" target="_blank" rel="noopener">Map</a>`);
+  if (r.site) links.push(`<a href="${esc(r.site)}" target="_blank" rel="noopener">Website</a>`);
+  const st = r.status !== "Approved" ? `<span class="badge warn">${esc(r.status)}</span>` : "";
+  return `<tr>
+    <td style="white-space:nowrap">${esc(r.reg)}${isNew ? '<span class="badge">NEW</span>' : ""}</td>
+    <td><b>${esc(r.name)}</b>${st}<br><span class="muted">${esc(r.regNo)}</span></td>
+    <td><button class="linkbtn" data-promoter="${esc(r.promoter)}">${esc(r.promoter)}</button><br><span class="muted">${esc(r.promoterType)}</span></td>
+    <td>${esc(r.taluk)}<br><span class="muted">${esc(r.district.replace("Bengaluru ", ""))}${r.pin ? " · " + esc(r.pin) : ""}</span></td>
+    <td>${esc(r.type)}</td>
+    <td class="num">${r.units == null ? "–" : nf.format(r.units)}</td>
+    <td class="num">${crore(r.cost)}</td>
+    <td style="white-space:nowrap">${esc(r.completion) || "–"}</td>
+    <td style="white-space:nowrap">${links.join(" · ") || "–"}</td></tr>`;
+}
+function builderRow(b) {
+  const c = [];
+  if (b.site) c.push(`<a href="${esc(b.site)}" target="_blank" rel="noopener">Website</a>`);
+  if (b.latestCert) c.push(`<a href="${esc(b.latestCert)}" target="_blank" rel="noopener">Latest certificate</a>`);
+  return `<tr>
+    <td><button class="linkbtn" data-promoter="${esc(b.promoter)}"><b>${esc(b.promoter)}</b></button><br><span class="muted">${esc(b.type)}${b.signatory ? " · Signatory: " + esc(b.signatory) : ""}</span>
+      ${b.address ? `<br><span class="muted">${esc(b.address)}</span>` : ""}</td>
+    <td class="num">${b.count}</td><td class="num">${b.active}</td>
+    <td style="white-space:nowrap">${esc(b.latest)}</td>
+    <td class="num">${b.units ? nf.format(b.units) : "–"}</td>
+    <td class="num">${crore(b.cost)}</td>
+    <td>${esc(b.taluks)}</td>
+    <td style="white-space:nowrap">${c.join(" · ") || "–"}</td></tr>`;
+}
+
+function currentRows() { return tab === "projects" ? sorted(VIEW, PROJECT_COLS) : sorted(builders(), BUILDER_COLS); }
+
+function renderTable() {
+  const cols = tab === "projects" ? PROJECT_COLS : BUILDER_COLS;
+  const rows = currentRows();
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+  page = Math.min(page, pages - 1);
+  const s = sort[tab];
+  $("tbl").innerHTML = `<thead><tr>${cols.map(c => `<th class="${c.num ? "num" : ""}" data-key="${c.nosort ? "" : c.key}">${c.label}${s.key === c.key ? ` <span class="arrow">${s.dir > 0 ? "▲" : "▼"}</span>` : ""}</th>`).join("")}</tr></thead>
+    <tbody>${rows.slice(page * PAGE, (page + 1) * PAGE).map(tab === "projects" ? projectRow : builderRow).join("") || `<tr><td colspan="${cols.length}" style="text-align:center;color:var(--text-3);padding:30px">No projects match these filters.</td></tr>`}</tbody>`;
+  $("pg-info").textContent = rows.length ? `${page * PAGE + 1}–${Math.min(rows.length, (page + 1) * PAGE)} of ${nf.format(rows.length)}` : "";
+  $("pg-prev").disabled = page === 0; $("pg-next").disabled = page >= pages - 1;
+}
+
+function switchTab(t) {
+  tab = t; page = 0;
+  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === t));
+  renderTable();
+}
+
+function exportCsv() {
+  const rows = currentRows();
+  const q = (v) => { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  let header, lines;
+  if (tab === "projects") {
+    header = ["Registered","Project","RERA reg no","Promoter","Promoter type","Signatory","Promoter address","Website","District","Taluk","PIN","Project address","Type","Status","Units","Project cost (INR)","Proposed completion","Certificate","Latitude","Longitude"];
+    lines = rows.map(r => [r.reg,r.name,r.regNo,r.promoter,r.promoterType,r.signatory,r.promoterAddress,r.site,r.district,r.taluk,r.pin,r.address,r.type,r.status,r.units,r.cost,r.completion,r.cert,r.lat,r.lng]);
+  } else {
+    header = ["Builder","Promoter type","Projects","Approved","Latest registration","Units","Total cost (INR)","Taluks","Signatory (latest)","Address (latest)","Website","Latest certificate"];
+    lines = rows.map(b => [b.promoter,b.type,b.count,b.active,b.latest,b.units,b.cost,b.taluks,b.signatory,b.address,b.site,b.latestCert]);
+  }
+  const csv = "﻿" + [header, ...lines].map(l => l.map(q).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = `bengaluru-rera-${tab}-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click(); URL.revokeObjectURL(a.href);
+}
+
+function wire() {
+  document.querySelectorAll(".tab").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+  $("tbl").addEventListener("click", (e) => {
+    const th = e.target.closest("th");
+    if (th && th.dataset.key) {
+      const s = sort[tab];
+      if (s.key === th.dataset.key) s.dir *= -1; else { s.key = th.dataset.key; s.dir = ["reg","latest","count","active","units","cost"].includes(s.key) ? -1 : 1; }
+      renderTable(); return;
+    }
+    const p = e.target.closest("[data-promoter]");
+    if (p) { $("f-q").value = p.dataset.promoter; $("f-range").value = "all"; apply(); switchTab("projects"); }
+  });
+  $("pg-prev").onclick = () => { page--; renderTable(); };
+  $("pg-next").onclick = () => { page++; renderTable(); };
+  $("export").onclick = exportCsv;
+}
+
+try {
+  await load();
+  const latest = ALL.reduce((m, r) => r.reg > m ? r.reg : m, "");
+  lastVisitDate = store.get("rera-last-seen-reg");
+  if (lastVisitDate && lastVisitDate >= latest) lastVisitDate = store.get("rera-prev-seen-reg");
+  else if (lastVisitDate) store.set("rera-prev-seen-reg", lastVisitDate);
+  store.set("rera-last-seen-reg", latest);
+  $("freshness").textContent = `${nf.format(ALL.length)} projects in Bengaluru Urban & Rural · newest registration ${latest} · loaded ${new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}`;
+  $("status").hidden = true; $("app").hidden = false;
+  setupFilters(); wire(); apply();
+} catch (e) {
+  console.error(e);
+  $("status").className = "err";
+  $("status").textContent = "Couldn't load the dataset: " + e.message + ". Try refreshing in a minute.";
+}
+</script>
+</body>
+</html>
