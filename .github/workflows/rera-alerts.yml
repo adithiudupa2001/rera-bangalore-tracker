@@ -1,0 +1,48 @@
+name: RERA new-project alerts
+
+on:
+  schedule:
+    # GitHub cron is in UTC. IST = UTC + 5:30.
+    #   "30 2 * * *"     → every day at 08:00 IST (default)
+    #   "30 2,12 * * *"  → twice a day, 08:00 and 18:00 IST
+    #   "0 */6 * * *"    → every 6 hours
+    #   "30 2 * * 1"     → every Monday 08:00 IST
+    - cron: "30 2 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rera-alerts
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Check for new projects and email
+        env:
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          ALERT_TO: ${{ secrets.ALERT_TO }}
+          ALERT_DISTRICTS: ${{ vars.ALERT_DISTRICTS || 'Bengaluru Urban,Bengaluru Rural' }}
+        run: python scripts/check_new_projects.py
+
+      - name: Save state
+        run: |
+          git config user.name  "rera-bot"
+          git config user.email "rera-bot@users.noreply.github.com"
+          git add state/seen_project_ids.json
+          git diff --cached --quiet || git commit -m "Update seen RERA projects [skip ci]"
+          git push
